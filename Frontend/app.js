@@ -2610,6 +2610,13 @@ function assessBestStrategy(loan, investments, baseLoanMonthly, baseInvMonthlies
     const currentSim = currentShift === 0 ? baselineSim : simulateShift(currentShift);
     const currentSimLow = simulateShiftLow(currentShift);
     const currentSimHigh = simulateShiftHigh(currentShift);
+    // Baseline-riskibandi: käytetään Hyöty-kaavassa viittauspisteenä jotta
+    // baselinella (slider=0) Hyöty = 0 (eikä negatiivinen kuten ennen, koska
+    // ennen vertailtiin nopeimpaan lainanlyhennykseen jolla on hyvin pieni
+    // riski → baseline näytti aina "ylimääräiseltä" riskiltä).
+    const baselineSimLow = simulateShiftLow(0);
+    const baselineSimHigh = simulateShiftHigh(0);
+    const baselineRiskHalfAt = (hm) => riskHalfAt(baselineSimLow, baselineSimHigh, hm);
 
     const horizonBreakdown = horizonsMonths.map(hm => {
         const p = currentSim.points[hm];
@@ -2620,24 +2627,35 @@ function assessBestStrategy(loan, investments, baseLoanMonthly, baseInvMonthlies
         const lowNet = pLow.inv - pLow.loan;
         const highNet = pHigh.inv - pHigh.loan;
         const riskHalf = Math.max(0, (highNet - lowNet) / 2);
-        const referenceRiskHalf = fastestRiskHalfAt(hm);
+        const referenceRiskHalf = fastestRiskHalfAt(hm); // vs nopein lainanlyhennys (Lisäriski-sarake)
         const extraRiskHalf = riskHalf - referenceRiskHalf;
+        // Riski-erotus vs NYKYINEN JAKO — käytetään Hyöty-kaavassa jotta
+        // baselinella Hyöty = 0 ja sliderin liike osoittaa kumpi suunta
+        // tuottaa lisähyötyä riskin huomioiden.
+        const riskHalfVsBaseline = riskHalf - baselineRiskHalfAt(hm);
         const gainAbsH = net - baselineNetH;
         // Säästetty korko vs nykyinen jako: positiivinen kun skenaario maksaa
-        // vähemmän korkoa kumulatiivisesti. Tämä on VARMA hyöty (lainakorko on
-        // sopimuksellinen), toisin kuin sijoituksen compounding-tuotto.
+        // vähemmän korkoa kumulatiivisesti.
         const baselineInterestH = baselineSim.points[hm].interest || 0;
         const scenarioInterest = p.interest || 0;
         const interestSavings = baselineInterestH - scenarioInterest;
-        // Hyöty-pisteytys: netto-edge baselineen verrattuna + säästetty korko
-        // (vain positiivinen — varma hyöty) − lisäriskin rangaistus 0.5×.
-        // Säästetty korko lasketaan erikseen koska NetChange:n compounding-osuus
-        // on epävarma, mutta korkokuluerojen säästö on sopimuksellisesti varma.
-        // 0.5-kerroin riski-rangaistukselle vastaa "puolessa välissä odotetun
-        // ja pahimman 1σ-skenaarion välillä" -tulkintaa. Aiempi 0.35 oli liian
-        // optimistinen — antoi positiivisen hyödyn vaikka pahimmassa skenaariossa
-        // (lisäriskin lopussa) lopputulos olisi negatiivinen vs baseline.
-        const edge = gainAbsH + Math.max(0, interestSavings) - 0.5 * Math.max(0, extraRiskHalf);
+        // Hyöty-pisteytys: kaikki vs NYKYINEN JAKO (baseline). Antaa 0:n
+        // baselinella, positiivisen jos slider parantaa nettoa enemmän kuin
+        // riskin lisäys haittaa, negatiivisen jos riskin lisäys syö hyödyn.
+        //
+        //   Hyöty = (netto-delta vs baseline)
+        //         + max(0, säästetty korko vs baseline)        // varma hyöty
+        //         + 0.30 × max(0, riski-lisäys)                // potentiaalisen yläpuoli
+        //         − 0.50 × max(0, riski-lisäys)                // potentiaalisen alapuoli
+        //
+        // Sijoituksen σ-band on symmetrinen baselinen ympärille, joten:
+        //   - "Yläpuoli" = riski-lisäys vs nyk (paljonko ylimääräistä tuottoa voi tulla)
+        //   - "Alapuoli" = riski-lisäys vs nyk (paljonko ylimääräistä tappiota voi tulla)
+        // Kertoimet 0.30 vs 0.50 heijastavat lievää riski-aversiota (loss aversion):
+        // yläpuoli on arvokas mutta alapuoli on kalliimpi. Netto-riskipaino = -0.20.
+        const upsideBonus = 0.30 * Math.max(0, riskHalfVsBaseline);
+        const downsidePenalty = 0.50 * Math.max(0, riskHalfVsBaseline);
+        const edge = gainAbsH + Math.max(0, interestSavings) + upsideBonus - downsidePenalty;
         return {
             years: Math.round(hm / 12),
             inv: p.inv,
@@ -2653,6 +2671,7 @@ function assessBestStrategy(loan, investments, baseLoanMonthly, baseInvMonthlies
             riskHalf,
             referenceRiskHalf,
             extraRiskHalf,
+            riskHalfVsBaseline,
             extraInterestVsFastest: scenarioInterest - fastestInterestAt(hm),
             edge,
         };
@@ -2744,11 +2763,13 @@ function renderAssessment(best) {
         const edgeStr = Math.abs(edgeRounded) < 1
             ? '0 €'
             : `${edgeRounded > 0 ? '+' : '−'}${euro(Math.abs(edgeRounded))}`;
-        // Tooltip näyttää tarkan kaavan: netto-delta + säästetty korko − 0.5×lisäriski
+        // Tooltip näyttää tarkan kaavan: netto + säästö + yläpuoli − alapuoli
         const savingsBonus = Math.max(0, savingsRounded);
-        const riskPenalty = Math.round(0.5 * Math.max(0, extraRiskHalf));
+        const riskBaselineDelta = Math.round(Math.max(0, h.riskHalfVsBaseline || 0));
+        const upsideBonusVal = Math.round(0.30 * riskBaselineDelta);
+        const downsidePenaltyVal = Math.round(0.50 * riskBaselineDelta);
         const fmtSign = (n) => (n >= 0 ? '+' : '−') + euro(Math.abs(n));
-        const edgeTooltip = `Hyöty ${h.years}v: ${fmtSign(gainAbsRounded)} (netto-delta, sis. korot) + ${fmtSign(savingsBonus)} (säästetty korko -bonus) − ${euro(riskPenalty)} (0.5×lisäriski) = ${fmtSign(edgeRounded)}`;
+        const edgeTooltip = `Hyöty ${h.years}v: ${fmtSign(gainAbsRounded)} (netto-delta vs nyk.) + ${fmtSign(savingsBonus)} (säästetty korko) + ${fmtSign(upsideBonusVal)} (0.30 × yläpuoli) − ${euro(downsidePenaltyVal)} (0.50 × alapuoli) = ${fmtSign(edgeRounded)}`;
         return `<tr>
             <td>${h.years} v</td>
             <td class="assessment-horizon-net">${euro(Math.round(h.net))}${deltaSpan}</td>
@@ -2768,7 +2789,7 @@ function renderAssessment(best) {
     const riskPctLabel = best.riskPctForBand ? `±${best.riskPctForBand} %` : '';
     const noteLine = cur === 0
         ? `Nykyinen jako: nettovarallisuus 20v päästä <strong>${euro(Math.round(best.horizonBreakdown[3]?.net || 0))}</strong> · kumulatiiviset lainan korkokulut <strong>${euro(Math.round(best.horizonBreakdown[3]?.interest || 0))}</strong>.`
-        : `Hyöty-kaava: <strong>netto-delta</strong> (sisältää jo korkokulut) <strong>+ säästetty korko</strong> (bonus jos lainaa lyhennetään nopeammin) <strong>− 0.5 × lisäriski</strong>. Lisäriski on erotus nopeimpaan lainanlyhennyspolkuun. Vie hiiri Hyöty-luvun päälle nähdäksesi laskelman kyseiselle horisontille.`;
+        : `Hyöty-kaava: <strong>netto-delta vs nyk.</strong> <strong>+ säästetty korko</strong> <strong>+ 0.30 × yläpuoli</strong> (mahdollinen ylituotto) <strong>− 0.50 × alapuoli</strong> (mahdollinen tappio). Yläpuoli ja alapuoli ovat riski-bandin puolikkaat — sijoituksen σ on symmetrinen molempiin suuntiin. Epätasaiset kertoimet (0.30 vs 0.50) heijastavat loss aversion -periaatetta: tappio painaa enemmän kuin yhtä suuri voitto. Hyöty = 0 baselinella. Vie hiiri Hyöty-luvun päälle nähdäksesi laskelman.`;
     const horizonTable = horizonRows
         ? `<div class="assessment-horizon-section">
               <div class="assessment-horizon-title">Skenaarion luvut eri aikajaksoissa <span class="assessment-horizon-subtitle">(${horizonTableSubtitle})</span></div>
