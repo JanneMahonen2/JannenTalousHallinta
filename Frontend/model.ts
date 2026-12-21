@@ -30,11 +30,20 @@ export type PurchaseRow = Category & { purchase: Purchase }
 export function isPurchase(row: Category): row is PurchaseRow {
   return row.kind === 'purchase' && !!row.purchase
 }
+export function purchaseDefaults(price = 0): Purchase {
+  return { type: 'personal', method: 'save', price, growth: 0, running: 0 }
+}
+export function releaseTarget(plan: Plan, row: PurchaseRow) {
+  if (row.to || row.purchase.keepCash) return row.to
+  return (
+    plan.rows.find((other) => other.kind === 'investment' && other.id !== row.id && !other.locked)?.id ?? ''
+  )
+}
 export function newPurchase(index: number) {
   return category(crypto.randomUUID(), '', 0, index, {
     kind: 'purchase',
     term: 24,
-    purchase: { type: 'personal', method: 'save', price: 0, growth: 0, running: 0 },
+    purchase: purchaseDefaults(),
   })
 }
 export function installment(row: PurchaseRow) {
@@ -71,13 +80,14 @@ export const kinds = {
 export const methods = { cash: 'Kertamaksu nyt', loan: 'Laina / osamaksu', save: 'Säästä ensin' }
 export const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
 export const total = (rows: Category[]) => sum(rows.map((row) => row.amount))
-const euroFormats = [0, 1, 2].map((precision) =>
-  new Intl.NumberFormat('fi-FI', {
-    style: 'currency',
-    currency: 'EUR',
-    minimumFractionDigits: precision,
-    maximumFractionDigits: precision,
-  })
+const euroFormats = [0, 1, 2].map(
+  (precision) =>
+    new Intl.NumberFormat('fi-FI', {
+      style: 'currency',
+      currency: 'EUR',
+      minimumFractionDigits: precision,
+      maximumFractionDigits: precision,
+    })
 )
 export const money = (amount: number, precision: 0 | 1 | 2 = 0) =>
   euroFormats[precision].format(Math.abs(amount) < 0.5 * 10 ** -precision ? 0 : amount)
@@ -87,9 +97,10 @@ export function offset(key: string, count: number) {
   const [year, month] = key.split('-').map(Number)
   return monthKey(new Date(year, month - 1 + count, 1))
 }
+const monthFormat = new Intl.DateTimeFormat('fi-FI', { month: 'long' })
 export function monthName(key: string) {
   const date = new Date(key + '-01T12:00')
-  const name = date.toLocaleString('fi-FI', { month: 'long' })
+  const name = monthFormat.format(date)
   return name[0].toUpperCase() + name.slice(1) + ' ' + key.slice(0, 4)
 }
 export function category(

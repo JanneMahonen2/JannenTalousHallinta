@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ArrowRight, Pencil, Plus, ShoppingBag } from 'lucide-react'
-import { FinanceFields, RowForm } from './Budget'
-import { Comparison, Metric } from './Compare'
+import { FinanceFields, RowForm } from './CategoryEditor'
+import { Comparison } from './Chart'
 import { project } from './engine'
 import {
   budget,
@@ -13,11 +13,12 @@ import {
   newPurchase,
   offset,
   purchaseTypes,
+  releaseTarget,
   type Category,
   type Method,
   type PurchaseRow,
 } from './model'
-import { Horizon, Notice, SymbolBox, Targets, type Editor } from './ui'
+import { Horizon, Metric, Notice, SymbolBox, Targets, type Editor } from './ui'
 
 type Props = Editor & { years: number; setYears: (value: number) => void }
 type Choice = Method | 'skip'
@@ -36,7 +37,11 @@ export function Purchases(props: Props & { openBudget: () => void }) {
   const rows = budget(plan, month).rows.filter(isPurchase)
   const current = rows.find((row) => row.id === selected) ?? rows[0]
   const original = plan.rows.find((row) => row.id === current?.id)
-  const forecast = current ? project(plan, month, years * 12) : null
+  const hasPurchases = !!current
+  const forecast = useMemo(
+    () => (hasPurchases ? project(plan, month, years * 12) : null),
+    [plan, month, years, hasPurchases]
+  )
   const add = () => setEditing(newPurchase(plan.rows.length))
   return (
     <div className="stack">
@@ -133,7 +138,7 @@ export function Purchases(props: Props & { openBudget: () => void }) {
               }}
               key={JSON.stringify(original)}
               row={original}
-              existingShortfall={forecast.shortfall}
+              forecast={forecast}
               amount={plan.months[month]?.amounts[original.id] ?? original.amount}
               edit={() => setEditing(original)}
             />
@@ -162,12 +167,12 @@ function PurchaseComparison({
   years,
   setYears,
   row,
-  existingShortfall,
+  forecast,
   amount,
   edit,
 }: Props & {
   row: PurchaseRow
-  existingShortfall: number
+  forecast: ReturnType<typeof project>
   amount: number
   edit: () => void
 }) {
@@ -179,9 +184,7 @@ function PurchaseComparison({
   const [right, setRight] = useState<Choice>(row.purchase.method === 'save' ? 'loan' : 'save')
   const [finance, setFinance] = useState({ rate: row.rate, term: row.term })
   const hasLoan = left === 'loan' || right === 'loan'
-  const [redirect, setRedirect] = useState(
-    row.to || (!row.purchase.keepCash ? (funds.find((other) => !other.locked)?.id ?? '') : '')
-  )
+  const [redirect, setRedirect] = useState(() => releaseTarget(plan, row))
   const destination = plan.rows.find((other) => other.id === redirect)
   const targetName = destination?.name ?? 'Käteisvarat'
   const results = ([left, right] as const).map((choice, index) => {
@@ -194,22 +197,18 @@ function PurchaseComparison({
       purchase: { ...row.purchase, method, keepCash: !redirect },
     }
     const next = { ...plan, rows: plan.rows.map((other) => (other.id === row.id ? option : other)) }
-    const projection = project(
-      next,
-      month,
-      years * 12,
-      0,
-      skipped ? { id: row.id, to: fund?.id ?? '' } : undefined
-    )
-    const order = projection.purchases.get(row.id)!
-    const label = (index === 0 ? 'A' : 'B') + ' · ' + options[choice]
-    const color = index === 0 ? '#109581' : '#8972d4'
     const active =
       !skipped &&
       row.purchase.method === method &&
       option.rate === row.rate &&
       option.term === row.term &&
       row.to === redirect
+    const projection = active
+      ? forecast
+      : project(next, month, years * 12, 0, skipped ? { id: row.id, to: fund?.id ?? '' } : undefined)
+    const order = projection.purchases.get(row.id)!
+    const label = (index === 0 ? 'A' : 'B') + ' · ' + options[choice]
+    const color = index === 0 ? '#109581' : '#8972d4'
     const missing = Array.from(projection.purchases.values()).find((item) => item.missing > 0)
     const committed = skipped
       ? 0
@@ -350,7 +349,7 @@ function PurchaseComparison({
                   ) : (
                     <button
                       className="primary"
-                      disabled={order.late || projection.shortfall > existingShortfall}
+                      disabled={order.late || projection.shortfall > forecast.shortfall}
                       onClick={() => update(next)}
                     >
                       {row.purchase.method === choice ? 'Päivitä budjetti' : 'Ota käyttöön budjetissa'}{' '}

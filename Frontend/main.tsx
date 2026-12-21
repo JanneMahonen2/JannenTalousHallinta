@@ -10,7 +10,6 @@ import {
   ChevronRight,
   CircleAlert,
   Database,
-  Download,
   Landmark,
   LayoutDashboard,
   Moon,
@@ -21,7 +20,6 @@ import {
   ShoppingBag,
   Sun,
   Undo2,
-  Upload,
   Wallet,
 } from 'lucide-react'
 import '@fontsource-variable/manrope/index.css'
@@ -43,9 +41,12 @@ import {
   type Book,
   type Plan,
 } from './model'
-import { download, parseBook, read, readBook, save } from './storage'
-import { Assumptions, Chart, Horizon, Notice, Sheet, SymbolBox } from './ui'
+import { download, readBook, save } from './storage'
+import { Assumptions, Horizon, Notice, Sheet, SymbolBox } from './ui'
+import { Chart } from './Chart'
 import { Lake } from './Lake'
+import { Preferences } from './Preferences'
+import { Segments } from './Allocation'
 
 const navigation = [
   { name: 'Yleiskatsaus', short: 'Koti', icon: LayoutDashboard },
@@ -55,171 +56,6 @@ const navigation = [
   { name: 'Hankinnat', short: 'Ostot', icon: ShoppingBag },
 ]
 const periods = ['Päivä', 'Viikko', 'Kuukausi', 'Vuosi']
-function Preferences({
-  book,
-  replace,
-  close,
-}: {
-  book: Book
-  replace: (book: Book) => void
-  close: () => void
-}) {
-  const file = useRef<HTMLInputElement>(null)
-  const [name, setName] = useState('')
-  const [message, setMessage] = useState('')
-  const copy = { ...book.presets }
-  return (
-    <Sheet title="Asetukset ja tiedot" close={close}>
-      <p>
-        Tiedot tallennetaan vain tähän selaimeen tällä sivustolla. Sivustotietojen tyhjennys poistaa myös
-        paikalliset versiot. Lataa tiedosto ennen selaimen tai laitteen vaihtoa.
-      </p>
-      <div className="pair">
-        <button onClick={() => download(book)}>
-          <Download /> Vie JSON
-        </button>
-        <button onClick={() => file.current?.click()}>
-          <Upload /> Tuo JSON
-        </button>
-      </div>
-      <input
-        type="file"
-        accept=".json"
-        hidden
-        ref={file}
-        onChange={async (event) => {
-          const selected = event.target.files?.[0]
-          event.target.value = ''
-          if (!selected) return
-          try {
-            const next = parseBook(await selected.text(), book)
-            if (
-              confirm(
-                'Korvataanko suunnitelma tiedoston tiedoilla? Uuden version varmuuskopio korvaa myös esivalinnat.'
-              )
-            ) {
-              replace(next)
-              close()
-            }
-          } catch {
-            setMessage('Tiedostoa ei voitu lukea. Tarkista tiedot.')
-          }
-        }}
-      />
-      <button
-        onClick={async () => {
-          try {
-            const previous = await read('previous')
-            if (!previous) {
-              setMessage('Ei aiempaa tallennetta.')
-              return
-            }
-            if (confirm('Palautetaanko edellinen tallennus esivalintoineen?')) {
-              replace(parseBook(JSON.stringify(previous.book)))
-              close()
-            }
-          } catch {
-            setMessage('Tallennetta ei voitu lukea.')
-          }
-        }}
-      >
-        Palauta edellinen tallennus
-      </button>
-      {message && <p role="alert">{message}</p>}
-      <h3>Omat suunnitelmat</h3>
-      <div className="line">
-        <input
-          className="grow"
-          placeholder="Esim. Kesätyöt"
-          aria-label="Suunnitelman nimi"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          maxLength={70}
-        />
-        <button
-          className="primary"
-          disabled={!name.trim()}
-          onClick={() => {
-            if (!Object.hasOwn(copy, name.trim()) || confirm('Korvaa samanniminen suunnitelma?')) {
-              replace({ ...book, presets: { ...copy, [name.trim()]: book.plan } })
-              setName('')
-            }
-          }}
-        >
-          Tallenna
-        </button>
-      </div>
-      {Object.entries(copy).map(([key, value]) => (
-        <div className="wrap" key={key}>
-          <b className="grow">{key}</b>
-          <button
-            onClick={() => {
-              if (confirm('Ota suunnitelma käyttöön?')) {
-                replace({ ...book, plan: value })
-                close()
-              }
-            }}
-          >
-            Avaa
-          </button>
-          <button
-            onClick={() => {
-              const next = prompt('Uusi nimi', key)?.trim()
-              if (next && !Object.hasOwn(copy, next)) {
-                delete copy[key]
-                replace({ ...book, presets: { ...copy, [next]: value } })
-              }
-            }}
-          >
-            Nimeä
-          </button>
-          <button
-            onClick={() => {
-              if (confirm('Poista ' + key + '?')) {
-                delete copy[key]
-                replace({ ...book, presets: copy })
-              }
-            }}
-          >
-            Poista
-          </button>
-        </div>
-      ))}
-      <button
-        onClick={() => {
-          if (
-            confirm(
-              'Aloitetaanko tyhjästä? Tallenna nykyinen budjetti ensin omana suunnitelmana, jos haluat säilyttää sen.'
-            )
-          ) {
-            replace({
-              ...book,
-              plan: {
-                ...example,
-                rows: [],
-                income: 0,
-              },
-            })
-            close()
-          }
-        }}
-      >
-        Aloita tyhjästä
-      </button>
-      <button
-        onClick={() => {
-          if (confirm('Korvataanko nykyinen budjetti esimerkillä?')) {
-            replace({ ...book, plan: example })
-            close()
-          }
-        }}
-      >
-        Palauta esimerkkibudjetti
-      </button>
-      <a href="./classic.html">Avaa klassinen versio (erillinen tallennus)</a>
-    </Sheet>
-  )
-}
 function App({ initial, problem }: { initial: Book; problem: boolean }) {
   const [book, setBook] = useState(initial)
   const [status, setStatus] = useState(
@@ -283,7 +119,10 @@ function App({ initial, problem }: { initial: Book; problem: boolean }) {
   const factor = [1 / days, 7 / days, 1, 1][period]
   const unit = ['pv', 'vk', 'kk', 'v'][period]
   const precision = period < 2 ? 2 : 0
-  const selected = period === 3 ? yearBudget(plan, month) : monthly
+  const selected = useMemo(
+    () => (page === 0 && period === 3 ? yearBudget(plan, month) : monthly),
+    [page, period, plan, month, monthly]
+  )
   const income = selected.income * factor
   const used = total(selected.rows) * factor
   const purchases = monthly.rows.filter(isPurchase)
@@ -313,6 +152,7 @@ function App({ initial, problem }: { initial: Book; problem: boolean }) {
         <CalendarDays />
         {monthName(month)}
         <input
+          aria-label="Valitse kuukausi"
           type="month"
           min="1901-01"
           max="9900-12"
@@ -479,7 +319,7 @@ function App({ initial, problem }: { initial: Book; problem: boolean }) {
             )}
             <Notice result={projection} />
             <div className="dashboard lower">
-              <Budget {...editor} compact go={() => go(1)} factor={factor} unit={unit} />
+              <Budget {...editor} summary={selected} go={() => go(1)} factor={factor} unit={unit} />
               <div className="stack">
                 <section className="panel stack">
                   <div className="line">
@@ -595,17 +435,7 @@ function App({ initial, problem }: { initial: Book; problem: boolean }) {
                   Jakamatta · {money((monthly.income - total(monthly.rows)) / days, 2)}
                   /päivä
                 </p>
-                <div className="segments">
-                  {monthly.rows.map((row) => (
-                    <div
-                      key={row.id}
-                      style={{
-                        width: (row.amount / Math.max(1, monthly.income, total(monthly.rows))) * 100 + '%',
-                        background: row.color,
-                      }}
-                    />
-                  ))}
-                </div>
+                <Segments rows={monthly.rows} limit={monthly.income} />
                 {projection && <Notice result={projection} />}
               </div>
               <div className="panel stack">

@@ -1,43 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { minimum, money } from './model'
-import { optimize, project, split, type Projection } from './engine'
-import { Assumptions, Chart, Horizon, Notice, type Editor } from './ui'
+import { feasible, optimize, project, split } from './engine'
+import { Horizon, Metric, Notice, type Editor } from './ui'
+import { Comparison } from './Chart'
 
 type CompareProps = Editor & { years: number; setYears: (value: number) => void }
 const colors = ['#119784', '#8b79dc', '#6295d8']
-export function Metric({ name, value }: { name: string; value: string }) {
-  return (
-    <div className="line metric">
-      <span>{name}</span>
-      <b>{value}</b>
-    </div>
-  )
-}
 function Timing({ month }: { month: number | null | undefined }) {
   return <>{month === 0 ? 'Heti' : month ? month + ' kk' : 'Myöhemmin'}</>
-}
-export function Comparison({
-  results,
-  month,
-}: {
-  results: { projection: Projection; label: string; color: string }[]
-  month: string
-}) {
-  return (
-    <div className="panel stack">
-      <h2>Nettovarallisuuden kehitys</h2>
-      <div className="wrap">
-        {results.map((item) => (
-          <span key={item.label} className="legend">
-            <i style={{ background: item.color }} />
-            {item.label}
-          </span>
-        ))}
-      </div>
-      <Chart series={results} start={month} />
-      <Assumptions />
-    </div>
-  )
 }
 export function Strategies({ plan, month, update, years, setYears }: CompareProps) {
   const loans = plan.rows.filter((row) => row.kind === 'loan' && row.balance && !row.locked)
@@ -66,6 +36,7 @@ export function Strategies({ plan, month, update, years, setYears }: CompareProp
     worker.postMessage(args)
     return () => worker.terminate()
   }, [args])
+  const current = useMemo(() => project(plan, month, years * 12), [plan, month, years])
   if (!loan || !fund)
     return (
       <div className="panel">
@@ -76,15 +47,12 @@ export function Strategies({ plan, month, update, years, setYears }: CompareProp
   const result = response?.args === args ? response.result : undefined
   const pool = loan.amount + fund.amount
   const floor = minimum(loan)
-  const current = project(plan, month, years * 12)
+
   const amount =
     custom === undefined ? (result?.best.amount ?? loan.amount) : Math.min(pool, Math.max(floor, custom))
   const preview = split(plan, loan.id, fund.id, amount)
-  const proposed = project(preview, month, years * 12)
-  const blocked =
-    !!proposed.shortfall ||
-    !!proposed.underpaid ||
-    Array.from(proposed.purchases.values()).some((order) => order.missing > 0)
+  const proposed = amount === loan.amount ? current : project(preview, month, years * 12)
+  const blocked = !feasible(proposed)
   return (
     <div className="stack">
       <div className="panel stack">

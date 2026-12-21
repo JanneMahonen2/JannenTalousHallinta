@@ -2,6 +2,9 @@
   "name": "jannentaloushallinta",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
   "description": "Henkilökohtainen taloudenhallintasovellus",
   "scripts": {
     "dev": "vite",
@@ -19,6 +22,6 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "typescript": "^5.9.3",
-    "vite": "^5.4.0"
+    "vite": "^7.3.8"
   }
 }

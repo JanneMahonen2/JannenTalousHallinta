@@ -1,4 +1,4 @@
-import { useId, useRef, useEffect, useState, type ReactNode } from 'react'
+import { useRef, useEffect, useState, type ReactNode } from 'react'
 import {
   Bike,
   CarFront,
@@ -18,36 +18,33 @@ import { kinds, money, type Category, type Plan } from './model'
 import type { Projection } from './engine'
 
 export type Editor = { plan: Plan; update: (next: Plan) => void; month: string }
-export function SymbolBox({ row }: { row: Category }) {
+export function Metric({ name, value }: { name: string; value: string }) {
+  return (
+    <div className="line metric">
+      <span>{name}</span>
+      <b>{value}</b>
+    </div>
+  )
+}
+function categoryIcon(row: Category) {
   const name = row.name.toLowerCase()
-  const Icon =
-    row.kind === 'purchase'
-      ? row.purchase?.type === 'car'
-        ? CarFront
-        : row.purchase?.type === 'home'
-          ? House
-          : ShoppingBag
-      : row.kind === 'loan'
-        ? name.includes('opinto')
-          ? GraduationCap
-          : CreditCard
-        : row.kind === 'investment'
-          ? ChartNoAxesCombined
-          : row.kind === 'savings'
-            ? row.goal
-              ? PiggyBank
-              : Landmark
-            : /asumi|vuokra|koti/.test(name)
-              ? House
-              : /ruoka|kauppa/.test(name)
-                ? ShoppingBasket
-                : /auto/.test(name)
-                  ? CarFront
-                  : /liik/.test(name)
-                    ? Bike
-                    : /vapaa|kahvi/.test(name)
-                      ? Coffee
-                      : Wallet
+  if (row.kind === 'purchase') {
+    if (row.purchase?.type === 'car') return CarFront
+    if (row.purchase?.type === 'home') return House
+    return ShoppingBag
+  }
+  if (row.kind === 'loan') return name.includes('opinto') ? GraduationCap : CreditCard
+  if (row.kind === 'investment') return ChartNoAxesCombined
+  if (row.kind === 'savings') return row.goal ? PiggyBank : Landmark
+  if (/asumi|vuokra|koti/.test(name)) return House
+  if (/ruoka|kauppa/.test(name)) return ShoppingBasket
+  if (/auto/.test(name)) return CarFront
+  if (/liik/.test(name)) return Bike
+  if (/vapaa|kahvi/.test(name)) return Coffee
+  return Wallet
+}
+export function SymbolBox({ row }: { row: Category }) {
+  const Icon = categoryIcon(row)
   return (
     <i className="symbol" style={{ background: row.color + '20', color: row.color }}>
       <Icon size={20} />
@@ -164,89 +161,6 @@ export function Horizon({ years, set }: { years: number; set: (value: number) =>
         </option>
       ))}
     </select>
-  )
-}
-export function Chart({
-  series,
-  start,
-}: {
-  series: { label: string; projection: Projection; color: string }[]
-  start: string
-}) {
-  const id = useId()
-  const [focus, setFocus] = useState<number>()
-  const length = series[0].projection.points.length - 1
-  const values = series.flatMap((item) => item.projection.points.map((point) => point.net))
-  const low = Math.min(...values)
-  const high = Math.max(...values)
-  const pos = (index: number) => (index / length) * 500
-  const height = (amount: number) => (high === low ? 80 : 148 - (132 * (amount - low)) / (high - low))
-  const marker = focus === undefined ? length : Math.min(focus, length)
-  const year = Number(start.slice(0, 4))
-  return (
-    <div className="chart" onPointerLeave={() => setFocus(undefined)}>
-      <svg
-        viewBox="0 0 500 162"
-        preserveAspectRatio="none"
-        role="img"
-        aria-label="Nettovarallisuuden ennuste"
-        onPointerMove={(event) => {
-          const rect = event.currentTarget.getBoundingClientRect()
-          setFocus(Math.max(0, Math.round(((event.clientX - rect.left) / rect.width) * length)))
-        }}
-      >
-        <defs>
-          <linearGradient id={id} x2="0" y2="1">
-            <stop stopColor={series[0].color} stopOpacity=".23" />
-            <stop offset="1" stopColor={series[0].color} stopOpacity=".01" />
-          </linearGradient>
-        </defs>
-        {[16, 60, 104, 148].map((level) => (
-          <path key={level} d={'M0 ' + level + 'h500'} stroke="var(--line)" strokeDasharray="5 6" />
-        ))}
-        {series.map(({ projection, color, label }, index) => {
-          const path = projection.points
-            .map((point, month) => (month ? 'L' : 'M') + pos(month) + ' ' + height(point.net))
-            .join(' ')
-          return (
-            <g key={label}>
-              {!index && <path d={path + ' L500 162 H0Z'} fill={'url(#' + id + ')'} />}
-              <path
-                d={path}
-                fill="none"
-                stroke={color}
-                strokeLinejoin="round"
-                strokeWidth="2.6"
-                vectorEffect="non-scaling-stroke"
-              />
-              <circle
-                cx={pos(marker)}
-                cy={height(projection.points[marker].net)}
-                r="5"
-                stroke="var(--paper)"
-                strokeWidth="2"
-                fill={color}
-              />
-            </g>
-          )
-        })}
-      </svg>
-      {focus !== undefined && (
-        <div className="tooltip">
-          {marker} kk
-          {series.map((item) => (
-            <div key={item.label}>
-              {item.label} {money(item.projection.points[marker].net)}
-            </div>
-          ))}
-        </div>
-      )}
-      <div className="line muted">
-        <span>{year}</span>
-        {length >= 48 && <span>{year + Math.floor((length / 2 + Number(start.slice(5)) - 1) / 12)}</span>}
-        <span>{year + length / 12}</span>
-      </div>
-    </div>
   )
 }
 export function Notice({ result }: { result: Projection }) {

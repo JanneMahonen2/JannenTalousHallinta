@@ -4,6 +4,8 @@ Suomenkielinen budjetti- ja ennustesovellus opiskeluajalle ja työelämään. K�
 
 ## Käynnistys
 
+Käytä Node.js-versiota 20.19 tai uudempaa 20.x-versiota tai vähintään versiota 22.12.
+
 Asenna riippuvuudet komennolla `npm ci` ja käynnistä Vite komennolla `npm run dev`. Avaa Viten ilmoittama osoite. `npm run build` tarkistaa tyypit ja tuottaa kansion `dist`. `npm run preview` näyttää tuotantoversion eri osoitteessa.
 
 ## Käyttö
@@ -14,6 +16,8 @@ Asenna riippuvuudet komennolla `npm ci` ja käynnistä Vite komennolla `npm run 
 4. **Strategiat** vertailee yhden lukitsemattoman lainan ja sijoituksen yhteisen kuukausierän jakoja. Nykyinen jako, ääriarvot ja välipisteet simuloidaan taustasäikeessä. Vertailuperuste on valitun jakson lopun nettovarallisuuden painotettu keskiarvo perus- ja heikossa skenaariossa. Heikko tuotto on vuosituotto vähennettynä puolella volatiliteetista prosenttiyksikköinä. Tämä on herkkyystarkastelu, ei todennäköisyysennuste. Laskennallinen vähimmäiserä perustuu jäljellä olevaan laina-aikaan ja saldoon.
 5. Valitse **Budjetti → Lisää hankinta** tai vaihda olemassa olevan kategorian tyypiksi **Hankinta**. Säästötilin muuntaminen tuo saldon ja tavoitteen mukana. Anna ostohinta ja kuukausierä. Älä laske hankintaan jo säästettyä summaa toiseen kertaan tilisaldoissa.
 6. **Hankinnat** näyttää budjetin kaikki hankinnat. Valitse yksi ja vertaile kahta vaihtoehtoa. Muut hankinnat, kuukausipoikkeukset ja tilit säilyvät mukana. Vain maksutavan vahvistaminen tai budjettirivin muokkaaminen muuttaa suunnitelmaa.
+
+Nettovarallisuuden kuvaajassa voit napauttaa kuukautta tai vetää sormea vaakasuunnassa. Arvot jäävät näkyviin, kunnes napautat kuvaajan ulkopuolelle. Tietokoneella voit käyttää hiirtä tai siirtyä kuvaajaan sarkaimella ja selata kuukausia nuolinäppäimillä.
 
 ## Hankintojen laskenta
 
@@ -30,6 +34,8 @@ Omahankinnan jälleenmyyntiarvo on oletuksena nolla. Auton ja asunnon arvo alkaa
 Valittu kuukausi on ennusteen alku. Kuukauden vaihtaminen ei kirjaa tapahtumia eikä muuta alkusaldoja. Laskenta käyttää nimellisiä vuosikorkoja ja tuottoja jaettuna kahdellatoista ennen kuukauden lopun maksuja. Hankinnan arvonmuutos on vuosittainen prosenttimuutos. Jakamaton tulo jää korottomaksi käteiseksi ja vajaus vähentää käteistä. Kulut, verot, inflaatio, etuudet ja mahdolliset lainahyvitykset eivät sisälly laskelmaan automaattisesti.
 
 ## Tiedot ja palautus
+
+JSON-tuonnin enimmäiskoko on 10 Mt. Sovellus tarkistaa tiedoston ennen nykyisten tietojen korvaamista.
 
 Sama selainprofiili, protokolla, palvelinnimi ja portti tarvitaan aiempien tietojen näkemiseen. Esimerkiksi `localhost` ja `127.0.0.1` ovat eri tallennuspaikkoja. **Vie JSON** tallentaa suunnitelman ja esivalinnat tiedostoon. Tee varmuuskopio ennen selaimen vaihtamista tai sivustotietojen tyhjentämistä.
 
