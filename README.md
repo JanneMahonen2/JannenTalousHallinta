@@ -17,6 +17,8 @@ Asenna riippuvuudet komennolla `npm ci` ja käynnistä Vite komennolla `npm run 
 5. Valitse **Budjetti → Lisää hankinta** tai vaihda olemassa olevan kategorian tyypiksi **Hankinta**. Säästötilin muuntaminen tuo saldon ja tavoitteen mukana. Anna ostohinta ja kuukausierä. Älä laske hankintaan jo säästettyä summaa toiseen kertaan tilisaldoissa.
 6. **Hankinnat** näyttää budjetin kaikki hankinnat. Valitse yksi ja vertaile kahta vaihtoehtoa. Muut hankinnat, kuukausipoikkeukset ja tilit säilyvät mukana. Vain maksutavan vahvistaminen tai budjettirivin muokkaaminen muuttaa suunnitelmaa.
 
+Budjettipalkin kahva siirtää rahaa 5 € kerrallaan. Vastaparina on seuraava vapaa erä, jossa on rahaa, tai jakamaton summa. Lukitut erät ja kiinteät osamaksut ohitetaan. Kahvaa painamalla näet, mitä eriä muutat.
+
 Nettovarallisuuden kuvaajassa voit napauttaa kuukautta tai vetää sormea vaakasuunnassa. Arvot jäävät näkyviin, kunnes napautat kuvaajan ulkopuolelle. Tietokoneella voit käyttää hiirtä tai siirtyä kuvaajaan sarkaimella ja selata kuukausia nuolinäppäimillä.
 
 ## Hankintojen laskenta

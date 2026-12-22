@@ -201,7 +201,7 @@ export function readLegacyBook(): Book {
   const presets = JSON.parse(localStorage.getItem('jth-presets-v1') || '{}')
   return {
     version: 3,
-    dark: false,
+    dark: !old,
     plan: old ? migrate(JSON.parse(old)) : example,
     presets: Object.fromEntries(
       Object.entries(presets).map(([name, value]) => [name, migrate(value as Legacy)])

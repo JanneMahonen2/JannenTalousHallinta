@@ -185,8 +185,8 @@ export function Budget(
       )}
       {!compact && (
         <p className="muted">
-          Vedä kahvaa 5 € kerrallaan tai napauta Jakamatta-summaa. Siirrä-toiminnolla voit lisätä rahaa myös
-          nollaeriin.
+          Vedä kahvaa siirtääksesi rahaa 5 € kerrallaan. Lukitut erät ohitetaan. Napauta Jakamatta-summaa
+          kohdistaaksesi sen haluamaasi erään.
         </p>
       )}
       <div>

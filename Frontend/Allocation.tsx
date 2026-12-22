@@ -17,9 +17,12 @@ export function Segments({ rows, limit }: { rows: Category[]; limit: number }) {
   )
 }
 
-type Drag = { index: number; origin: number; width: number; change: number }
+const touchSize = 44
+const step = 5
+type Drag = { id: string; pointer: number; origin: number; width: number; delta: number }
+
 export function Allocation({
-  rows: categories,
+  rows,
   adjustments,
   limit,
   change,
@@ -38,89 +41,96 @@ export function Allocation({
     observer.observe(bar.current)
     return () => observer.disconnect()
   }, [])
-  const rows = categories.filter((row) => row.amount > 0)
-  const movable = (row: Category) => row.amount - Math.max(0, adjustments.get(row.id) ?? 0)
+
   const assigned = total(rows)
   const pool = Math.max(assigned, limit, 1)
-  const original = [
-    ...rows,
-    category('', 'Jakamatta', Math.max(0, limit - assigned), 0, { color: 'var(--track)' }),
-  ]
+  const remainder = category('', 'Jakamatta', limit - assigned, 0)
+  const movable = (row: Category) => Math.max(0, row.amount - Math.max(0, adjustments.get(row.id) ?? 0))
+  const targets = new Map<string, Category>()
+  let target = remainder
+  for (let index = rows.length - 1; index >= 0; index--) {
+    const row = rows[index]
+    if (row.locked) continue
+    targets.set(row.id, target)
+    if (row.amount > 0) target = row
+  }
   const laneEnds: number[] = []
   let allocated = 0
-  const lanes = rows.map((row, index) => {
-    allocated += row.amount
-    if (row.locked || original[index + 1].locked || (index === rows.length - 1 && allocated > limit))
-      return -1
-    const center = (allocated / pool) * width
+  const handles = rows.flatMap((left) => {
+    allocated += left.amount
+    const right = targets.get(left.id)
+    if (!right) return []
+    const minimum = -movable(left)
+    const maximum = movable(right)
+    if (minimum === maximum) return []
+    const fraction = allocated / pool
+    const center = fraction * width
     let lane = 0
-    while (lane < laneEnds.length && center - laneEnds[lane] < 44) lane++
+    while (lane < laneEnds.length && center - laneEnds[lane] < touchSize) lane++
     laneEnds[lane] = center
-    return lane
+    return [{ left, right, fraction, lane, minimum, maximum }]
   })
-  const clamp = (index: number, delta: number) =>
-    Math.max(-movable(original[index]), Math.min(movable(original[index + 1]), delta))
-  const move = (index: number, delta: number) => {
-    const left = original[index],
-      right = original[index + 1]
-    if (left.locked || right.locked) return
-    const amount = clamp(index, delta)
-    if (amount)
-      change({ [left.id]: left.amount + amount, ...(right.id ? { [right.id]: right.amount - amount } : {}) })
+
+  const active = drag && handles.find(({ left }) => left.id === drag.id)
+  const preview = (row: Category) => {
+    if (!active || !drag) return row
+    if (row === active.left) return { ...row, amount: row.amount + drag.delta }
+    if (row === active.right) return { ...row, amount: row.amount - drag.delta }
+    return row
   }
-  const position = (event: PointerEvent, index: number) => {
-    if (!drag || drag.index !== index) return 0
-    const delta = Math.round(((event.clientX - drag.origin) * pool) / drag.width / 5) * 5
-    return clamp(index, delta)
-  }
-  const items = original.slice()
-  if (drag && original[drag.index + 1]) {
-    items[drag.index] = { ...items[drag.index], amount: items[drag.index].amount + drag.change }
-    items[drag.index + 1] = { ...items[drag.index + 1], amount: items[drag.index + 1].amount - drag.change }
-  }
-  let end = 0
+
   return (
-    <div ref={bar} className="allocation" style={{ paddingBottom: Math.max(0, laneEnds.length - 1) * 44 }}>
-      <Segments rows={items} limit={pool} />
-      {items.slice(0, -1).map((row, index) => {
-        end += (row.amount / pool) * 100
-        const other = items[index + 1]
-        if (lanes[index] < 0 || (drag && drag.index !== index)) return null
-        const shift = lanes[index] * 44
-        const label = row.name + ' / ' + other.name
+    <div
+      ref={bar}
+      className="allocation"
+      style={{ paddingBottom: Math.max(0, laneEnds.length - 1) * touchSize }}
+    >
+      <Segments rows={active ? rows.map(preview) : rows} limit={pool} />
+      {handles.map(({ left, right, fraction, lane, minimum, maximum }) => {
+        const shift = lane * touchSize
+        const label = left.name + ' / ' + right.name
+        const moving = drag?.id === left.id
+        const clamp = (delta: number) => Math.max(minimum, Math.min(maximum, delta))
+        const position = (event: PointerEvent, start: Drag) =>
+          clamp(Math.round(((event.clientX - start.origin) * pool) / start.width / step) * step)
+        const move = (delta: number) => {
+          if (delta)
+            change({
+              [left.id]: left.amount + delta,
+              ...(right.id ? { [right.id]: right.amount - delta } : {}),
+            })
+        }
         return (
           <button
             className="handle"
-            key={row.id}
-            style={{ left: end + '%', top: 14 + shift }}
+            key={left.id}
+            style={{ left: (fraction + (moving ? drag.delta / pool : 0)) * 100 + '%', top: 14 + shift }}
             aria-label={label}
             title={label}
+            data-moving={moving}
             onPointerDown={(event) => {
-              if (drag || !event.isPrimary || event.button !== 0) return
+              if (drag || !event.isPrimary || event.button !== 0 || !width) return
               event.currentTarget.setPointerCapture(event.pointerId)
-              setDrag({
-                index,
-                origin: event.clientX,
-                width: event.currentTarget.parentElement!.clientWidth,
-                change: 0,
-              })
+              setDrag({ id: left.id, pointer: event.pointerId, origin: event.clientX, width, delta: 0 })
             }}
             onPointerMove={(event) => {
-              if (drag?.index !== index) return
-              const next = position(event, index)
-              if (drag.change !== next) setDrag({ ...drag, change: next })
+              if (!moving || drag.pointer !== event.pointerId) return
+              const delta = position(event, drag)
+              if (drag.delta !== delta) setDrag({ ...drag, delta })
             }}
             onPointerCancel={() => setDrag(undefined)}
+            onLostPointerCapture={(event) => {
+              if (moving && drag.pointer === event.pointerId) setDrag(undefined)
+            }}
             onPointerUp={(event) => {
-              if (drag?.index === index) {
-                move(index, position(event, index))
-                setDrag(undefined)
-              }
+              if (!moving || drag.pointer !== event.pointerId) return
+              move(position(event, drag))
+              setDrag(undefined)
             }}
             onKeyDown={(event) => {
-              if (['ArrowRight', 'ArrowLeft'].includes(event.key)) {
+              if (!drag && ['ArrowRight', 'ArrowLeft'].includes(event.key)) {
                 event.preventDefault()
-                move(index, event.key === 'ArrowRight' ? 5 : -5)
+                move(clamp(event.key === 'ArrowRight' ? step : -step))
               }
             }}
           >
@@ -129,11 +139,11 @@ export function Allocation({
           </button>
         )
       })}
-      {drag && (
+      {active && (
         <div className="dragHint">
-          {items.slice(drag.index, drag.index + 2).map((row) => (
+          {[active.left, active.right].map(preview).map((row) => (
             <span key={row.id}>
-              {row.name} {money(row.amount)}
+              {row.amount < 0 ? 'Alijäämä' : row.name} <strong>{money(row.amount)}</strong>
             </span>
           ))}
         </div>

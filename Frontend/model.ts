@@ -127,23 +127,36 @@ export function category(
   }
 }
 export const example: Plan = {
-  income: 2500,
+  income: 2200,
   months: {},
   rows: [
-    category('rent', 'Asuminen', 820, 0, { locked: true }),
-    category('food', 'Ruoka', 360, 1),
-    category('travel', 'Liikkuminen', 120, 2),
-    category('fun', 'Vapaa-aika', 180, 4),
-    category('loan', 'Opintolaina', 200, 3, { kind: 'loan', balance: 16500, rate: 3, term: 120, to: 'fund' }),
-    category('fund', 'Indeksirahasto', 250, 5, { kind: 'investment', balance: 6800, rate: 6 }),
-    category('reserve', 'Puskuri', 150, 6, {
+    category('rent', 'Asuminen', 400, 0, { color: '#4f46e5', locked: true }),
+    category('food', 'Ruoka', 550, 1, { color: '#10b981' }),
+    category('fun', 'Viihde', 80, 2, { color: '#f59e0b', locked: true }),
+    category('fund', 'Sijoitukset · Finnair', 200, 3, { color: '#3b82f6', kind: 'investment', rate: 4 }),
+    category('reserve', 'Säästöt · Hätävara', 100, 4, {
+      color: '#ec4899',
       kind: 'savings',
-      balance: 3200,
-      rate: 1.5,
-      goal: 5000,
+      locked: true,
+      rate: 2,
+      goal: 10000,
       to: 'fund',
     }),
-    category('money', 'Käyttötili', 0, 7, { kind: 'savings', balance: 5500 }),
+    category('loan', 'Laina · Opintolaina', 255, 5, {
+      color: '#f97316',
+      kind: 'loan',
+      balance: 8000,
+      rate: 3,
+      term: 240,
+      to: 'fund',
+    }),
+    category('purchase', 'Pv', 335, 7, {
+      kind: 'purchase',
+      term: 24,
+      to: 'fund',
+      purchase: purchaseDefaults(8000),
+    }),
+    category('buffer', 'Puskuri', 125, 4),
   ],
 }
 export function plannedBudget(plan: Plan, key: string) {

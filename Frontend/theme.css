@@ -695,6 +695,15 @@ button.handle {
   background: none;
   cursor: ew-resize;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.handle[data-moving='true'] {
+  z-index: 2;
+}
+.allocation:has([data-moving='true']) .handle[data-moving='false'] {
+  opacity: 0.45;
 }
 .handleLine {
   position: absolute;
@@ -727,11 +736,20 @@ button.handle {
   box-shadow: 0 1px 6px #00252a44;
 }
 .dragHint {
-  left: 8px;
-  display: flex;
-  gap: 15px;
+  left: 0;
+  right: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  overflow-wrap: anywhere;
   top: auto;
   bottom: calc(100% + 15px);
+}
+.dragHint strong {
+  display: block;
+}
+.dragHint span:last-child {
+  text-align: right;
 }
 .budgetRow {
   padding: 8px 0;
